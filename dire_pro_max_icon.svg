@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b5d33"/>
+      <stop offset="55%" stop-color="#16a34a"/>
+      <stop offset="100%" stop-color="#76bc21"/>
+    </linearGradient>
+    <linearGradient id="shineGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bgGrad)"/>
+  <rect x="24" y="24" width="464" height="230" rx="112" fill="url(#shineGrad)"/>
+  <circle cx="256" cy="236" r="118" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.55)" stroke-width="6"/>
+  <path d="M186 286 L256 156 L326 286 Z" fill="none" stroke="#ffffff" stroke-width="24" stroke-linejoin="round"/>
+  <circle cx="256" cy="244" r="22" fill="#fde047"/>
+  <text x="256" y="408" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-weight="800" font-size="56" letter-spacing="2">DIRE PRO</text>
+</svg>

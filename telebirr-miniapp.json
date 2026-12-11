@@ -1,0 +1,17 @@
+{
+  "name": "DIRE PRO MAX",
+  "short_name": "DIRE PRO MAX",
+  "description": "Lowest Unique Confirmed Bid Auction Mini-App on Telebirr SuperApp",
+  "start_url": "/miniapp",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#76bc21",
+  "icons": [
+    {
+      "src": "/static/img/dire_pro_max_icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
