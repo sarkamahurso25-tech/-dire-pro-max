@@ -734,6 +734,24 @@ def edit_auction(item_id):
     flash("Auction updated successfully.", "success")
     return redirect(url_for("admin_dashboard"))
 
+
+@app.route("/admin/clear-data", methods=["POST"])
+@login_required
+@admin_required
+def clear_all_data():
+    try:
+        Payment.query.delete(synchronize_session=False)
+        Bid.query.delete(synchronize_session=False)
+        Auction.query.delete(synchronize_session=False)
+        Product.query.delete(synchronize_session=False)
+        db.session.commit()
+        flash("Daataan duraan ture (payments, bids, auctions, products) hundi milkaa'inaan haqameera.", "success")
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Failed to clear existing auction data")
+        flash("Daataa haquun hin milkoofne.", "danger")
+    return redirect(url_for("admin_dashboard"))
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=False)
 
