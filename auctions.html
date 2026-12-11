@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dire Pro Max - Active Auctions</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #ffffff; color: #333; font-family: sans-serif; }
+        .top-header { background-color: #0f763e; color: white; padding: 15px; text-align: center; font-size: 24px; font-weight: bold; letter-spacing: 1px; }
+        .auction-grid { row-gap: 18px; }
+        .card-custom {
+            background: #ffffff;
+            color: #263238;
+            border: 1px solid #e5eee9;
+            border-radius: 13px;
+            padding: 12px;
+            margin-bottom: 0;
+            height: 100%;
+            box-shadow: 0 3px 12px rgba(15, 118, 62, 0.09);
+            transition: transform .2s ease, box-shadow .2s ease;
+        }
+        .card-custom:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 7px 18px rgba(15, 118, 62, 0.16);
+        }
+        .item-img {
+            width: 100%;
+            height: 175px;
+            object-fit: contain;
+            background: #f7faf8;
+            border-radius: 9px;
+            margin-bottom: 10px;
+        }
+        .card-custom h4 { font-size: 16px; margin-bottom: 7px; }
+        .card-custom p { font-size: 12px; margin-bottom: 7px; }
+        .card-custom .fs-5 { font-size: 13px !important; }
+        .card-custom .btn { font-size: 13px; padding: 8px 5px; border: 0; background: #1769D2; }
+        .card-custom .btn:hover { background: #1255ad; }
+
+        @media (max-width: 575.98px) {
+            .top-header { font-size: 18px; padding: 12px 5px; }
+            .container { padding-left: 10px; padding-right: 10px; }
+            .item-img { height: 125px; }
+            .card-custom { padding: 9px; border-radius: 10px; }
+            .card-custom h4 { font-size: 14px; }
+            .card-custom p { font-size: 11px; }
+            .card-custom .btn { font-size: 12px; }
+        }
+    
+        .item-img { cursor: zoom-in; }
+        .image-preview[hidden] { display: none !important; }
+        .image-preview {
+            position: fixed; inset: 0; z-index: 99999;
+            background: rgba(0,0,0,.94);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            padding: 16px; gap: 16px;
+        }
+        .image-preview img {
+            display: block; max-width: 96vw; max-height: 78vh;
+            width: auto; height: auto; object-fit: contain;
+            border-radius: 8px;
+        }
+        .image-preview-actions {
+            display: flex; gap: 14px; justify-content: center;
+        }
+        .image-preview-actions a,
+        .image-preview-actions button {
+            min-width: 115px; padding: 11px 22px;
+            border: 0; border-radius: 9px;
+            font-size: 16px; font-weight: bold;
+            text-decoration: none; text-align: center;
+        }
+        .image-preview-save { background: #198754; color: white; }
+        .image-preview-back { background: white; color: #222; }
+
+    </style>
+<style id="dire-glass-global">
+  :root {
+    --dpm-glass: rgba(255, 255, 255, 0.62);
+    --dpm-glass-strong: rgba(255, 255, 255, 0.78);
+    --dpm-border: rgba(255, 255, 255, 0.65);
+    --dpm-shadow: 0 22px 55px rgba(6, 44, 30, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    --dpm-ink: #0f241b;
+  }
+
+  body {
+    min-height: 100vh !important;
+    color: var(--dpm-ink) !important;
+    background:
+      radial-gradient(circle at 14% 16%, rgba(34, 197, 94, 0.28), transparent 42%),
+      radial-gradient(circle at 86% 18%, rgba(14, 165, 233, 0.24), transparent 40%),
+      radial-gradient(circle at 75% 86%, rgba(16, 185, 129, 0.25), transparent 45%),
+      linear-gradient(135deg, #e7f6ee 0%, #dff1f7 52%, #edf8f1 100%) !important;
+    background-attachment: fixed !important;
+  }
+
+  .top-header {
+    background: linear-gradient(120deg, rgba(11, 93, 51, 0.88), rgba(22, 163, 74, 0.82)) !important;
+    backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.35) !important;
+    box-shadow: 0 8px 28px rgba(11, 93, 51, 0.16) !important;
+  }
+
+  .hero-box,
+  .card,
+  .card-custom,
+  .card-box {
+    background: var(--dpm-glass) !important;
+    color: var(--dpm-ink) !important;
+    backdrop-filter: blur(20px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
+    border: 1px solid var(--dpm-border) !important;
+    border-radius: 22px !important;
+    box-shadow: var(--dpm-shadow) !important;
+  }
+
+  .btn,
+  .btn-start,
+  button[type="submit"] {
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                filter 0.2s ease !important;
+    will-change: transform;
+  }
+
+  .btn::after,
+  .btn-start::after,
+  button[type="submit"]::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 70%;
+    height: 100%;
+    background: linear-gradient(
+      120deg,
+      transparent,
+      rgba(255, 255, 255, 0.38),
+      transparent
+    );
+    transform: skewX(-20deg);
+    transition: left 0.55s ease;
+    pointer-events: none;
+  }
+
+  .btn:hover,
+  .btn-start:hover,
+  button[type="submit"]:hover {
+    transform: translateY(-2.5px) scale(1.015) !important;
+    box-shadow: 0 14px 28px rgba(15, 118, 62, 0.24) !important;
+  }
+
+  .btn:hover::after,
+  .btn-start:hover::after,
+  button[type="submit"]:hover::after {
+    left: 140%;
+  }
+
+  .btn:active,
+  .btn-start:active,
+  button[type="submit"]:active {
+    transform: translateY(0) scale(0.98) !important;
+  }
+
+  .btn-start {
+    background: linear-gradient(135deg, #16a34a, #0f763e) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.45) !important;
+    box-shadow: 0 12px 26px rgba(15, 118, 62, 0.28) !important;
+  }
+</style>
+</head>
+<body>
+
+    <div class="top-header shadow-sm">
+        DIRE PRO MAX - ACTIVE AUCTIONS
+    </div>
+
+    <div class="container my-4">
+        <a href="{{ url_for('home') }}" class="btn btn-secondary mb-4">&larr; Back to Home</a>
+        
+        <div class="row">
+            <h3 class="mb-4 text-dark fw-bold">Live Auctions</h3>
+            {% for item in auctions %}
+            <div class="col-6 col-md-4 col-lg-3">
+                <div class="card card-custom">
+                    <img src="{{ item.image if (item.image and (item.image.startswith('http') or item.image.startswith('/'))) else url_for('static', filename='uploads/' + (item.image or '').lstrip('/')) }}" class="item-img" title="Tap to view full image" alt="{{ item.title }}">
+                    
+                    <h4 class="fw-bold">{{ item.title }}</h4>
+                    <p class="text-muted">Auction Code: <strong>{{ item.code }}</strong></p>
+                    <p class="text-success fw-bold">Bid Service Fee: {{ item.fee }} Br</p>
+                    
+                    <p class="text-danger fw-bold fs-5">
+                        ⏱️ Time Remaining: <span id="timer-{{ loop.index }}" data-time="{{ item.remaining_seconds }}">Calculating...</span>
+                    </p>
+                    
+                    <p class="text-primary fw-bold">{{ item.bids_count }} Bids</p>
+                    <a href="{{ url_for('auction_detail', item_id=item.id) }}" class="btn btn-warning w-100 fw-bold text-white">Bid Now</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            // Meeshaalee hundaaf timer jalqabsiisuu
+            document.querySelectorAll("[id^='timer-']").forEach(function(timerEl) {
+                let secondsLeft = parseInt(timerEl.getAttribute("data-time")) || 864000;
+                
+                function updateTimer() {
+                    if (secondsLeft <= 0) {
+                        timerEl.innerHTML = "EXPIRED";
+                        return;
+                    }
+                    let days = Math.floor(secondsLeft / (3600 * 24));
+                    let hours = Math.floor((secondsLeft % (3600 * 24)) / 3600);
+                    let minutes = Math.floor((secondsLeft % 3600) / 60);
+                    let seconds = Math.floor(secondsLeft % 60);
+
+                    timerEl.innerHTML = `${days}d : ${hours.toString().padStart(2, '0')}h : ${minutes.toString().padStart(2, '0')}m : ${seconds.toString().padStart(2, '0')}s`;
+                    secondsLeft--;
+                }
+                updateTimer();
+                setInterval(updateTimer, 1000);
+            });
+        });
+    </script>
+
+    <div id="imagePreview" class="image-preview" hidden
+         role="dialog" aria-modal="true" aria-label="Image preview">
+        <img id="imagePreviewFull" src="" alt="Product image">
+        <div class="image-preview-actions">
+            <a id="imagePreviewSave" class="image-preview-save" href="#" download>Save</a>
+            <button id="imagePreviewBack" class="image-preview-back" type="button">Back</button>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const preview = document.getElementById("imagePreview");
+        const fullImage = document.getElementById("imagePreviewFull");
+        const saveLink = document.getElementById("imagePreviewSave");
+        const backButton = document.getElementById("imagePreviewBack");
+
+        document.querySelectorAll(".item-img").forEach(function (img) {
+            img.addEventListener("click", function () {
+                const source = img.currentSrc || img.src;
+                fullImage.src = source;
+                fullImage.alt = img.alt || "Product image";
+
+                // Cloudinary attachment flag helps the browser download the image.
+                let downloadUrl = source;
+                if (source.includes("/image/upload/")) {
+                    downloadUrl = source.replace(
+                        "/image/upload/",
+                        "/image/upload/fl_attachment/"
+                    );
+                }
+
+                saveLink.href = downloadUrl;
+                saveLink.download = "dire-pro-max-product-image";
+                preview.hidden = false;
+                document.body.style.overflow = "hidden";
+            });
+        });
+
+        function closePreview() {
+            preview.hidden = true;
+            fullImage.src = "";
+            document.body.style.overflow = "";
+        }
+
+        backButton.addEventListener("click", closePreview);
+
+        preview.addEventListener("click", function (event) {
+            if (event.target === preview) closePreview();
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && !preview.hidden) {
+                closePreview();
+            }
+        });
+    });
+    </script>
+
+</body>
+</html>

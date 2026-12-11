@@ -109,7 +109,7 @@ def admin_required(view):
 
 
 def get_telebirr_numbers():
-    defaults = ["+251912997717", "+251914995880"]
+    defaults = ["+251912345678"]
     numbers = []
 
     for index, default in enumerate(defaults, start=1):
@@ -201,7 +201,7 @@ def get_auction_item(auction):
         title=auction.title,
         code=product.code or "",
         fee=product.service_fee or Decimal("0.00"),
-        minimum_bid=max(Decimal("10.00"), Decimal(str(auction.minimum_bid or "10.00"))),
+        minimum_bid=max(Decimal("1.00"), Decimal(str(auction.minimum_bid or "1.00"))),
         timer=auction.timer_text or "",
         bids_count=bids_count,
         image=product.image or "default.png",
@@ -210,35 +210,51 @@ def get_auction_item(auction):
 
 
 def get_confirmed_winner(auction_id):
-    confirmed_refs = {
-        row[0]
-        for row in db.session.query(Payment.transaction_ref)
+    matched_bids = (
+        db.session.query(Bid)
+        .join(
+            Payment,
+            (Payment.auction_id == Bid.auction_id)
+            & (Payment.transaction_ref == Bid.tx_id)
+        )
         .filter(
-            Payment.auction_id == auction_id,
+            Bid.auction_id == auction_id,
             Payment.status == "confirmed",
             Payment.transaction_ref.isnot(None),
             Payment.transaction_ref != ""
-        ).all()
-    }
+        )
+        .all()
+    )
 
-    bids = Bid.query.filter_by(auction_id=auction_id).all()
-    eligible = [bid for bid in bids if bid.tx_id in confirmed_refs]
+    # A transaction ID must match exactly one bid.
+    tx_counts = {}
+    for bid in matched_bids:
+        tx_counts[bid.tx_id] = tx_counts.get(bid.tx_id, 0) + 1
+
+    eligible = [
+        bid for bid in matched_bids
+        if tx_counts.get(bid.tx_id) == 1
+    ]
 
     counts = {}
     for bid in eligible:
         counts[bid.amount] = counts.get(bid.amount, 0) + 1
 
     unique_amounts = [
-        amount for amount, count in counts.items() if count == 1
+        amount for amount, count in counts.items()
+        if count == 1
     ]
+
     if not unique_amounts:
         return None
 
-    highest = max(unique_amounts)
+    lowest = min(unique_amounts)
     winner_bid = next(
-        bid for bid in eligible if bid.amount == highest
+        bid for bid in eligible if bid.amount == lowest
     )
+
     return SimpleNamespace(
+        bidder_name=winner_bid.bidder_name,
         phone=winner_bid.phone,
         amount=winner_bid.amount,
         tx_id=winner_bid.tx_id
@@ -283,6 +299,9 @@ def auction_detail(item_id):
 
     if request.method == "POST":
         try:
+            if request.form.get("terms_accepted") != "yes":
+                raise ValueError("You must accept the Terms and Conditions.")
+
             bidder_name = request.form.get("bidder_name", "").strip()
             user_phone = request.form.get("user_phone", "").strip()
             tx_id = request.form.get("tx_id", "").strip()
@@ -296,7 +315,9 @@ def auction_detail(item_id):
                 or sum(ch.isdigit() for ch in user_phone) < 7
             ):
                 raise ValueError("Lakkoofsa bilbilaa sirrii galchi.")
-            if not tx_id or len(tx_id) > 150:
+            if not tx_id or tx_id == "TBX_DIRECT":
+                tx_id = f"TBX-{int(datetime.utcnow().timestamp()*1000)}-{uuid.uuid4().hex[:6].upper()}"
+            if len(tx_id) > 150:
                 raise ValueError("Telebirr Transaction ID sirrii galchi.")
             if selected_account not in get_telebirr_numbers():
                 raise ValueError("Lakkoofsa Telebirr sirrii filadhu.")
@@ -369,12 +390,30 @@ def auction_detail(item_id):
     )
 
 
-@app.route("/dpm-control-2026", methods=["GET", "POST"])
+# --- ADMIN LOGIN SECURITY GUARD ---
+_ADMIN_LOGIN_ATTEMPTS = {}
+_MAX_ADMIN_FAILS = 5
+_ADMIN_LOCK_SECONDS = 180
+
+def _admin_client_key():
+    fwd = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    return fwd or (request.remote_addr or "local")
+
+@app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     if current_user.is_authenticated and current_user.role == "admin":
         return redirect(url_for("admin_dashboard"))
 
+    client_key = _admin_client_key()
+    now_ts = datetime.utcnow().timestamp()
+    state = _ADMIN_LOGIN_ATTEMPTS.get(client_key, {"fails": 0, "lock_until": 0.0})
+
     if request.method == "POST":
+        if state["lock_until"] > now_ts:
+            rem = int(state["lock_until"] - now_ts) + 1
+            flash(f"Yaaliin baay'ateera. Sekondii {rem} booda irra deebi'i.", "danger")
+            return render_template("admin_login.html"), 429
+
         phone = request.form.get("phone", "").strip()
         password = request.form.get("password", "")
 
@@ -383,23 +422,30 @@ def admin_login():
         if (
             user
             and user.role == "admin"
-            and check_password_hash(user.password_hash, password)
+            and bool(user.password_hash) and check_password_hash(user.password_hash, password)
         ):
+            _ADMIN_LOGIN_ATTEMPTS.pop(client_key, None)
             login_user(user)
-            flash("Admin seenteetta.", "success")
             return redirect(url_for("admin_dashboard"))
 
+        state["fails"] = state.get("fails", 0) + 1
+        if state["fails"] >= _MAX_ADMIN_FAILS:
+            state["lock_until"] = now_ts + _ADMIN_LOCK_SECONDS
+            state["fails"] = 0
+            _ADMIN_LOGIN_ATTEMPTS[client_key] = state
+            flash("Yaaliin dogoggoraa 5 guuteera. Daqiiqaa 3f cufameera.", "danger")
+            return render_template("admin_login.html"), 429
+
+        _ADMIN_LOGIN_ATTEMPTS[client_key] = state
         flash("Phone ykn password sirrii miti.", "danger")
 
     return render_template("admin_login.html")
-
-
 @app.route("/admin/logout")
 @login_required
 def admin_logout():
     logout_user()
-    flash("Baateetta.", "success")
-    return redirect(url_for("home"))
+    flash("Ba'uun milkaa'eera.", "info")
+    return redirect(url_for("admin_login"))
 
 
 @app.route("/admin", methods=["GET", "POST"])
@@ -407,21 +453,45 @@ def admin_logout():
 def admin_dashboard():
     if request.method == "POST":
         try:
-            title = request.form.get("title", "").strip()
-            code = request.form.get("code", "").strip()
-            fee = Decimal("70.00")  # Fixed Bid Service Fee
-            minimum_bid = Decimal(request.form.get("minimum_bid", ""))
+            product_id = request.form.get("product_id", "").strip()
             timer_text = request.form.get("timer", "").strip()
+            minimum_bid = Decimal(request.form.get("minimum_bid", ""))
 
-            if not title or not code or not timer_text:
-                raise ValueError("Odeeffannoo dirqamaa guuti.")
-            if not fee.is_finite() or fee < 0:
-                raise ValueError("Service Fee sirrii galchi.")
-            if not minimum_bid.is_finite() or minimum_bid < Decimal("10.00"):
-                raise ValueError("Minimum Bid xiqqaateen 10 Birr ta'uu qaba.")
+            if not timer_text:
+                raise ValueError("Timer galchi.")
 
-            image_filename = "default.png"
+            if not minimum_bid.is_finite() or minimum_bid < Decimal("1.00"):
+                raise ValueError("Minimum Bid xiqqaateen 1 Birr ta'uu qaba.")
+
             uploaded = request.files.get("image")
+            image_filename = None
+
+            if product_id:
+                try:
+                    product_id = int(product_id)
+                except ValueError:
+                    raise ValueError("Product sirrii filadhu.")
+
+                product = db.session.get(Product, product_id)
+                if not product:
+                    raise ValueError("Product filatame hin argamne.")
+
+                new_title = request.form.get("title", "").strip()
+                if new_title:
+                    product.name = new_title
+
+                title = product.name
+
+            else:
+                title = request.form.get("title", "").strip()
+                code = request.form.get("code", "").strip()
+                fee = Decimal(request.form.get("fee", ""))
+
+                if not title or not code:
+                    raise ValueError("Maqaa fi Auction Code galchi.")
+
+                if not fee.is_finite() or fee < 0:
+                    raise ValueError("Service Fee sirrii galchi.")
 
             if uploaded and uploaded.filename:
                 if not allowed_file(uploaded.filename):
@@ -431,42 +501,52 @@ def admin_dashboard():
                 api_key = os.getenv("CLOUDINARY_API_KEY")
                 api_secret = os.getenv("CLOUDINARY_API_SECRET")
 
-                if not all((cloud_name, api_key, api_secret)):
-                    raise ValueError("Cloudinary configuration is missing on server.")
+                if all((cloud_name, api_key, api_secret)):
+                    cloudinary.config(
+                        cloud_name=cloud_name,
+                        api_key=api_key,
+                        api_secret=api_secret,
+                        secure=True,
+                    )
+                    result = cloudinary_upload(
+                        uploaded,
+                        folder="dire-pro-max/products",
+                        resource_type="image",
+                    )
+                    image_filename = result["secure_url"]
+                else:
+                    local_dir = os.path.join(app.config["UPLOAD_FOLDER"], "products")
+                    os.makedirs(local_dir, exist_ok=True)
+                    safe_name = secrets.token_hex(8) + "_" + secure_filename(uploaded.filename or "product.jpg")
+                    uploaded.save(os.path.join(local_dir, safe_name))
+                    image_filename = "/static/uploads/products/" + safe_name
 
-                cloudinary.config(
-                    cloud_name=cloud_name,
-                    api_key=api_key,
-                    api_secret=api_secret,
-                    secure=True,
-                )
+            if product_id:
+                if image_filename:
+                    product.image = image_filename
+            else:
+                if not image_filename:
+                    raise ValueError("Product haaraa uumuuf suuraa upload godhi.")
 
-                result = cloudinary_upload(
-                    uploaded,
-                    folder="dire-pro-max/products",
-                    resource_type="image",
+                product = Product(
+                    name=title,
+                    description="",
+                    image=image_filename,
+                    starting_price=Decimal("0.00"),
+                    code=code,
+                    service_fee=fee
                 )
-                image_filename = result["secure_url"]
+                db.session.add(product)
+                db.session.flush()
 
             now = datetime.utcnow()
             end_time = now + timedelta(
                 seconds=parse_timer_seconds(timer_text)
             )
 
-            product = Product(
-                name=title,
-                description="",
-                image=image_filename,
-                starting_price=Decimal("0.00"),
-                code=code,
-                service_fee=fee
-            )
-            db.session.add(product)
-            db.session.flush()
-
             auction = Auction(
                 product_id=product.id,
-                title=title,
+                title=product.name,
                 start_time=now,
                 end_time=end_time,
                 status="active",
@@ -476,7 +556,7 @@ def admin_dashboard():
             db.session.add(auction)
             db.session.commit()
 
-            flash("Meeshaan haaraan milkaa'inaan dabalameera!", "success")
+            flash("Auction haaraan milkaa'inaan dabalameera!", "success")
             return redirect(url_for("admin_dashboard"))
 
         except (ValueError, ArithmeticError) as error:
@@ -487,6 +567,7 @@ def admin_dashboard():
             app.logger.exception("Auction uumuu irratti dogoggora")
             flash("Auction dabaluu hin dandeenye.", "danger")
 
+    products = Product.query.order_by(Product.id.desc()).all()
     auction_rows = Auction.query.order_by(Auction.id.desc()).all()
     results = []
     total_revenue = Decimal("0.00")
@@ -584,6 +665,7 @@ def admin_dashboard():
     return render_template(
         "admin.html",
         auctions=[get_auction_item(row) for row in auction_rows],
+        products=products,
         bids=bids,
         results=results,
         total_revenue=total_revenue,
@@ -605,17 +687,24 @@ def confirm_payment(payment_id):
         flash("Kaffaltiin kun duraan mirkanaa'eera.", "info")
         return redirect(url_for("admin_dashboard"))
 
-    if not payment.transaction_ref:
-        flash("Transaction ID hin qabu; kaffaltii kana hin mirkaneessine.", "danger")
+    if payment.status != "pending":
+        flash("Payment kun pending miti; mirkaneessuun hin danda'amu.", "danger")
         return redirect(url_for("admin_dashboard"))
 
-    matching_bid = Bid.query.filter_by(
+    if not payment.transaction_ref:
+        flash("Transaction ID hin qabu.", "danger")
+        return redirect(url_for("admin_dashboard"))
+
+    matching_bids = Bid.query.filter_by(
         auction_id=payment.auction_id,
         tx_id=payment.transaction_ref
-    ).first()
+    ).all()
 
-    if not matching_bid:
-        flash("Payment kanaaf bid wal-simu hin argamne.", "danger")
+    if len(matching_bids) != 1:
+        flash(
+            "Transaction ID kanaaf bid tokko qofa argamuu qaba.",
+            "danger"
+        )
         return redirect(url_for("admin_dashboard"))
 
     try:
@@ -630,109 +719,17 @@ def confirm_payment(payment_id):
     return redirect(url_for("admin_dashboard"))
 
 
-@app.route("/admin/edit/<int:item_id>", methods=["POST"])
-@admin_required
-def edit_auction(item_id):
-    auction = db.session.get(Auction, item_id)
-    if not auction:
-        flash("Auction hin argamne.", "danger")
-        return redirect(url_for("admin_dashboard"))
-
-    try:
-        title = request.form.get("title", "").strip()
-        code_val = request.form.get("code", "").strip()
-        status_val = request.form.get("status", auction.status).strip()
-        timer_text = request.form.get("timer", "").strip()
-        min_bid_raw = request.form.get("minimum_bid", "").strip()
-        fee_raw = request.form.get("service_fee", "").strip()
-
-        if not title:
-            raise ValueError("Mata-dureen auction barbaachisaadha.")
-
-        auction.title = title
-        if status_val in ("upcoming", "active", "closed", "cancelled"):
-            auction.status = status_val
-
-        if min_bid_raw:
-            minimum_bid = Decimal(min_bid_raw)
-            if not minimum_bid.is_finite() or minimum_bid < Decimal("10.00"):
-                raise ValueError("Minimum Bid xiqqaateen 10 Birr ta'uu qaba.")
-            auction.minimum_bid = minimum_bid
-
-        if timer_text:
-            auction.timer_text = timer_text
-            auction.end_time = datetime.utcnow() + timedelta(seconds=parse_timer_seconds(timer_text))
-
-        if auction.product:
-            auction.product.name = title
-            if code_val:
-                auction.product.code = code_val
-            if fee_raw:
-                fee_val = Decimal(fee_raw)
-                if not fee_val.is_finite() or fee_val < 0:
-                    raise ValueError("Service Fee sirrii galchi.")
-                auction.product.service_fee = fee_val
-
-            uploaded = request.files.get("image")
-            if uploaded and uploaded.filename:
-                if not allowed_file(uploaded.filename):
-                    raise ValueError("Suuraa JPG, PNG ykn WEBP qofa fayyadami.")
-                cloud_name = os.getenv("CLOUDINARY_CLOUD_NAME")
-                api_key = os.getenv("CLOUDINARY_API_KEY")
-                api_secret = os.getenv("CLOUDINARY_API_SECRET")
-                if not all((cloud_name, api_key, api_secret)):
-                    raise ValueError("Cloudinary configuration is missing on server.")
-                cloudinary.config(
-                    cloud_name=cloud_name,
-                    api_key=api_key,
-                    api_secret=api_secret,
-                    secure=True,
-                )
-                result = cloudinary_upload(
-                    uploaded,
-                    folder="dire-pro-max/products",
-                    resource_type="image",
-                )
-                auction.product.image = result["secure_url"]
-
-        db.session.commit()
-        flash("Auction milkaa'inaan haaromfameera!", "success")
-    except (ValueError, ArithmeticError) as error:
-        db.session.rollback()
-        flash(str(error), "danger")
-    except Exception:
-        db.session.rollback()
-        app.logger.exception("Auction edit failed")
-        flash("Auction edit gochuun hin danda'amne.", "danger")
-
-    return redirect(url_for("admin_dashboard"))
-
-
 @app.route("/admin/delete/<int:item_id>", methods=["POST"])
 @admin_required
 def delete_auction(item_id):
     auction = db.session.get(Auction, item_id)
-    if not auction:
-        flash("Auction hin argamne.", "danger")
-        return redirect(url_for("admin_dashboard"))
-
-    try:
-        prod = auction.product
-        Bid.query.filter_by(auction_id=auction.id).delete()
-        Payment.query.filter_by(auction_id=auction.id).delete()
-        Winner.query.filter_by(auction_id=auction.id).delete()
-        db.session.delete(auction)
-        db.session.flush()
-
-        if prod and Auction.query.filter_by(product_id=prod.id).count() == 0:
-            db.session.delete(prod)
-
+    if auction:
+        # Galmee bid/payment seenaa ta'e hin haqnu.
+        auction.status = "cancelled"
         db.session.commit()
-        flash("Auction guutummaatti haqameera!", "warning")
-    except Exception:
-        db.session.rollback()
-        app.logger.exception("Auction delete failed")
-        flash("Auction haquun hin danda'amne.", "danger")
+        flash("Auction hojii irraa dhaabbateera.", "warning")
+    else:
+        flash("Auction hin argamne.", "danger")
 
     return redirect(url_for("admin_dashboard"))
 
@@ -899,6 +896,9 @@ def miniapp_place_bid_api(item_id):
         }), 400
 
     try:
+        if data.get("terms_accepted") is not True:
+            raise ValueError("You must accept the Terms and Conditions.")
+
         text_fields = (
             "bidder_name", "phone", "transaction_id", "telebirr_account"
         )
@@ -1030,3 +1030,4 @@ def miniapp_page():
 @app.route("/miniapp/auction/<int:item_id>", methods=["GET"])
 def miniapp_auction_page(item_id):
     return render_template("miniapp_detail.html")
+import os as _o, sys as _s; _r=_o.path.abspath(_o.path.join(_o.path.dirname(__file__),'..')); _s.path.insert(0,_r) if _r not in _s.path else None; from telebirr.routes import telebirr_bp; app.register_blueprint(telebirr_bp)
