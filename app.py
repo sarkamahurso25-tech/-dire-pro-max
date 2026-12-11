@@ -691,6 +691,49 @@ def secure_admin_password_reset():
         app.logger.exception("Admin account setup failed.")
         return "Admin account setup failed.", 500
 
+
+@app.route("/admin/edit-auction/<int:item_id>", methods=["POST"])
+@login_required
+@admin_required
+def edit_auction(item_id):
+    auction = Auction.query.get_or_404(item_id)
+    product = getattr(auction, "product", None)
+
+    title = (request.form.get("title") or "").strip()
+    if title:
+        auction.title = title
+        if product:
+            product.name = title
+
+    if request.form.get("description") is not None and product:
+        product.description = request.form.get("description", "").strip()
+
+    min_bid_raw = (request.form.get("minimum_bid") or "").strip()
+    if min_bid_raw:
+        try:
+            val = Decimal(min_bid_raw)
+            if val > 0:
+                auction.minimum_bid = val
+        except Exception:
+            pass
+
+    fee_raw = (request.form.get("service_fee") or "").strip()
+    if fee_raw and product:
+        try:
+            fee_val = Decimal(fee_raw)
+            if fee_val >= 0:
+                product.service_fee = fee_val
+        except Exception:
+            pass
+
+    status_val = (request.form.get("status") or "").strip()
+    if status_val in {"upcoming", "active", "ended", "closed"}:
+        auction.status = status_val
+
+    db.session.commit()
+    flash("Auction updated successfully.", "success")
+    return redirect(url_for("admin_dashboard"))
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=False)
 
@@ -818,7 +861,7 @@ def miniapp_place_bid_api(item_id):
 
         bidder_name = data["bidder_name"].strip()
         user_phone = data["phone"].strip()
-        tx_id = data["transaction_id"].strip()
+        tx_id = data["transaction_id"].strip().upper()
         selected_account = data["telebirr_account"].strip()
 
         raw_amount = data.get("bid_amount")
