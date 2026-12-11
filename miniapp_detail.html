@@ -6,104 +6,6 @@
     <meta name="theme-color" content="#092b25">
     <title>DIRE PRO MAX - Auction</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}">
-<style id="dire-glass-global">
-  :root {
-    --dpm-glass: rgba(255, 255, 255, 0.62);
-    --dpm-glass-strong: rgba(255, 255, 255, 0.78);
-    --dpm-border: rgba(255, 255, 255, 0.65);
-    --dpm-shadow: 0 22px 55px rgba(6, 44, 30, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-    --dpm-ink: #0f241b;
-  }
-
-  body {
-    min-height: 100vh !important;
-    color: var(--dpm-ink) !important;
-    background:
-      radial-gradient(circle at 14% 16%, rgba(34, 197, 94, 0.28), transparent 42%),
-      radial-gradient(circle at 86% 18%, rgba(14, 165, 233, 0.24), transparent 40%),
-      radial-gradient(circle at 75% 86%, rgba(16, 185, 129, 0.25), transparent 45%),
-      linear-gradient(135deg, #e7f6ee 0%, #dff1f7 52%, #edf8f1 100%) !important;
-    background-attachment: fixed !important;
-  }
-
-  .top-header {
-    background: linear-gradient(120deg, rgba(11, 93, 51, 0.88), rgba(22, 163, 74, 0.82)) !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.35) !important;
-    box-shadow: 0 8px 28px rgba(11, 93, 51, 0.16) !important;
-  }
-
-  .hero-box,
-  .card,
-  .card-custom,
-  .card-box {
-    background: var(--dpm-glass) !important;
-    color: var(--dpm-ink) !important;
-    backdrop-filter: blur(20px) saturate(150%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
-    border: 1px solid var(--dpm-border) !important;
-    border-radius: 22px !important;
-    box-shadow: var(--dpm-shadow) !important;
-  }
-
-  .btn,
-  .btn-start,
-  button[type="submit"] {
-    position: relative;
-    overflow: hidden;
-    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                filter 0.2s ease !important;
-    will-change: transform;
-  }
-
-  .btn::after,
-  .btn-start::after,
-  button[type="submit"]::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: -120%;
-    width: 70%;
-    height: 100%;
-    background: linear-gradient(
-      120deg,
-      transparent,
-      rgba(255, 255, 255, 0.38),
-      transparent
-    );
-    transform: skewX(-20deg);
-    transition: left 0.55s ease;
-    pointer-events: none;
-  }
-
-  .btn:hover,
-  .btn-start:hover,
-  button[type="submit"]:hover {
-    transform: translateY(-2.5px) scale(1.015) !important;
-    box-shadow: 0 14px 28px rgba(15, 118, 62, 0.24) !important;
-  }
-
-  .btn:hover::after,
-  .btn-start:hover::after,
-  button[type="submit"]:hover::after {
-    left: 140%;
-  }
-
-  .btn:active,
-  .btn-start:active,
-  button[type="submit"]:active {
-    transform: translateY(0) scale(0.98) !important;
-  }
-
-  .btn-start {
-    background: linear-gradient(135deg, #16a34a, #0f763e) !important;
-    color: #ffffff !important;
-    border: 1px solid rgba(255, 255, 255, 0.45) !important;
-    box-shadow: 0 12px 26px rgba(15, 118, 62, 0.28) !important;
-  }
-</style>
 </head>
 <body>
     <header class="topbar">
@@ -111,7 +13,7 @@
             <span class="brand-mark">DP</span>
             <span>DIRE PRO <b>MAX</b></span>
         </a>
-        <a class="back-link" href="/miniapp">Auctions</a>
+        <a class="back-link" href="/miniapp">← Auctions</a>
     </header>
 
     <main class="detail-container">
@@ -125,7 +27,7 @@
                     <h1 id="product-title"></h1>
                     <p id="product-description"></p>
                     <div class="detail-facts">
-                        <div><span>Auction code</span><b id="product-code"></b></div>
+                        <div><span>Product code</span><b id="product-code"></b></div>
                         <div><span>Service fee</span><b id="service-fee"></b></div>
                         <div><span>Minimum bid</span><b id="minimum-bid"></b></div>
                         <div><span>Submitted bids</span><b id="bid-count"></b></div>
@@ -135,7 +37,7 @@
             </div>
 
             <form id="bid-form" class="bid-form">
-                <span class="eyebrow">BID LOW! WIN BIG!</span>
+                <span class="eyebrow">PARTICIPATE</span>
                 <h2>Submit your bid</h2>
                 <p class="form-intro">
                     Enter your details and Telebirr transaction information.
@@ -153,8 +55,8 @@
 
                 <label for="bid-amount">Your bid amount (Br)</label>
                 <input id="bid-amount" name="bid_amount"
-                       type="number" min="1.00" step="0.01" required
-                       placeholder="Minimum 1 Br">
+                       type="number" min="10.00" step="0.01" required
+                       placeholder="Enter bid amount">
 
                 <label for="telebirr-account">Telebirr account</label>
                 <select id="telebirr-account" name="telebirr_account" required>
@@ -167,20 +69,9 @@
                        placeholder="Enter transaction ID">
 
                 <div class="payment-note">
-                    The service fee is separate from your bid amount.
-                    Your payment remains pending until the administrator verifies it.
-                    Only confirmed payments count as valid bids.
-                </div>
-
-                <div class="terms-box">
-                    <input type="checkbox" id="terms-accepted" required>
-                    <label for="terms-accepted">
-                        I agree to the DIRE PRO MAX Terms and Conditions:
-                        minimum bid is 1 Br; service fee is separate; only bids
-                        with confirmed payments count; the lowest unique confirmed
-                        bid wins after the auction ends; if no unique bid exists,
-                        there is no winner; and transaction details must be genuine.
-                    </label>
+                    <b>Important:</b> Your payment will remain pending until
+                    the administrator verifies the transaction. Submitting
+                    a transaction ID does not mean payment is confirmed.
                 </div>
 
                 <button id="submit-bid" class="submit-bid" type="submit">
@@ -193,7 +84,7 @@
 
     <footer>
         <b>DIRE PRO MAX</b>
-        <span>BID LOW! WIN BIG!</span>
+        <span>Discover · Bid · Win</span>
     </footer>
 
     <script src="{{ url_for('static', filename='js/miniapp_detail.js') }}"></script>
