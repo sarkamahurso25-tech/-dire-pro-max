@@ -1,4 +1,4 @@
-import os
+﻿import os
 import re
 import uuid
 from datetime import datetime, timedelta
@@ -996,9 +996,17 @@ def miniapp_place_bid_api(item_id):
 
 @app.route("/miniapp", methods=["GET"])
 def miniapp_page():
-    return render_template("miniapp.html")
+    return safe_miniapp_render("miniapp.html")
 
 
 @app.route("/miniapp/auction/<int:item_id>", methods=["GET"])
 def miniapp_auction_page(item_id):
     return render_template("miniapp_detail.html")
+
+DEFAULT_MINIAPP_T = {"headline": "Telebirr Mini-App", "subtitle": "DIRE PRO MAX", "bid_now": "Place Bid", "pay_now": "Pay with Telebirr"}
+def safe_miniapp_render(template_name="miniapp.html", **context):
+    context["t"] = {**DEFAULT_MINIAPP_T, **(context.get("t") if isinstance(context.get("t"), dict) else {})}
+    try:
+        return render_template(template_name, **context)
+    except Exception:
+        return f"<h1>DIRE PRO MAX - {context['t']['headline']}</h1><p><a href='/api/miniapp/home'>API</a></p>", 200
