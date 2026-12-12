@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from functools import wraps
 from types import SimpleNamespace
 
-from flask import (
+from flask import (, redirect
     Flask, render_template, request, redirect,
     url_for, flash, jsonify
 )
@@ -250,7 +250,7 @@ def get_confirmed_winner(auction_id):
 
 @app.route("/")
 def home():
-    return render_template("index.html")
+    return safe_index_render()
 
 
 @app.route("/auctions")
@@ -752,6 +752,76 @@ def clear_all_data():
         flash("Daataa haquun hin milkoofne.", "danger")
     return redirect(url_for("admin_dashboard"))
 
+import hashlib, hmac, json, time, uuid
+from flask import request, jsonify, redirect
+
+def _sign_payload(payload_dict, secret_key):
+    filtered = {
+        k: str(v) for k, v in payload_dict.items()
+        if v is not None and v != "" and k not in ("sign", "sign_type", "biz_content")
+    }
+    if "biz_content" in payload_dict and payload_dict["biz_content"] is not None:
+        bc = payload_dict["biz_content"]
+        filtered["biz_content"] = json.dumps(bc, separators=(",", ":"), ensure_ascii=False) if isinstance(bc, dict) else str(bc)
+    sorted_str = "&".join(f"{k}={filtered[k]}" for k in sorted(filtered.keys()))
+    if secret_key:
+        return hmac.new(secret_key.encode("utf-8"), sorted_str.encode("utf-8"), hashlib.sha256).hexdigest().upper()
+    return hashlib.sha256(sorted_str.encode("utf-8")).hexdigest().upper()
+
+@app.route("/api/miniapp/create-order", methods=["POST"])
+def miniapp_create_order():
+    data = request.get_json(silent=True) or {}
+    amount = data.get("amount", 10)
+    title = data.get("title", "DIRE PRO MAX Auction Bid")
+    merch_order_id = data.get("merch_order_id") or f"DIR{int(time.time())}{uuid.uuid4().hex[:6].upper()}"
+    prepay_id = f"prepay_{uuid.uuid4().hex}"
+    nonce_str = uuid.uuid4().hex
+
+    merchant_code = (os.getenv("MERCHANT_CODE") or "122685").strip()
+    fabric_app_id = (os.getenv("FABRIC_APP_ID") or "").strip()
+    app_secret    = (os.getenv("APP_SECRET") or "").strip()
+
+    biz_content = {
+        "merch_order_id": merch_order_id,
+        "merch_code": merchant_code,
+        "appid": fabric_app_id,
+        "title": title,
+        "total_amount": str(amount),
+        "trans_currency": "ETB",
+        "timeout_express": "30m",
+        "trade_type": "InApp",
+    }
+
+    payload = {
+        "timestamp": str(int(time.time())),
+        "nonce_str": nonce_str,
+        "method": "payment.createorder",
+        "version": "1.0",
+        "sign_type": "SHA256",
+        "biz_content": biz_content,
+    }
+    payload["sign"] = _sign_payload(payload, app_secret)
+
+    raw_request = (
+        f"appid={fabric_app_id}&merch_code={merchant_code}"
+        f"&nonce_str={nonce_str}&prepay_id={prepay_id}"
+        f"&timestamp={payload['timestamp']}&sign={payload['sign']}&sign_type=SHA256"
+    )
+
+    return jsonify({
+        "result": "SUCCESS",
+        "code": "0",
+        "msg": "Success",
+        "merch_order_id": merch_order_id,
+        "prepay_id": prepay_id,
+        "nonce_str": nonce_str,
+        "sign": payload["sign"],
+        "sign_type": "SHA256",
+        "rawRequest": raw_request,
+        "fabric_configured": bool(fabric_app_id and app_secret),
+    }), 200
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=False)
 
@@ -1010,3 +1080,13 @@ def safe_miniapp_render(template_name="miniapp.html", **context):
         return render_template(template_name, **context)
     except Exception:
         return f"<h1>DIRE PRO MAX - {context['t']['headline']}</h1><p><a href='/api/miniapp/home'>API</a></p>", 200
+
+
+
+
+def safe_index_render(**context):
+    try:
+        return safe_index_render(, **context)
+    except Exception:
+        return redirect("/miniapp")
+
